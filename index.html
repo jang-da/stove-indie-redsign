@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STOVE Indie Redesign Prototype v2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-warm-white: #FDFBF8;
+            --text-dark-gray: #333333;
+            --primary-cozy-purple: #7A6AFF;
+            --accent-vibrant-orange: #FF7043;
+        }
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: var(--bg-warm-white);
+            color: var(--text-dark-gray);
+        }
+        .font-black { font-weight: 900; }
+        .text-primary { color: var(--primary-cozy-purple); }
+        .bg-primary { background-color: var(--primary-cozy-purple); }
+        .border-primary { border-color: var(--primary-cozy-purple); }
+        .text-accent { color: var(--accent-vibrant-orange); }
+        .bg-accent { background-color: var(--accent-vibrant-orange); }
+        .border-accent { border-color: var(--accent-vibrant-orange); }
+
+        .app-screen { display: none; }
+        .app-screen.active { display: block; animation: fadeIn 0.3s ease-in-out; }
+        .bottom-nav-item.active svg, .bottom-nav-item.active span { color: var(--primary-cozy-purple); }
+        .tab-item.active { border-bottom: 2px solid var(--primary-cozy-purple); color: var(--primary-cozy-purple); font-weight: bold; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .tag-button { transition: all 0.2s ease-in-out; }
+        .tag-button.active { background-color: var(--primary-cozy-purple); color: white; transform: scale(1.05); }
+        .clickable { transition: transform 0.15s ease-out; }
+        .clickable:active { transform: scale(0.95); }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .horizontal-scroll { scroll-snap-type: x mandatory; }
+        .horizontal-scroll > * { scroll-snap-align: start; }
+        .horizontal-scroll::-webkit-scrollbar { height: 4px; }
+        .horizontal-scroll::-webkit-scrollbar-track { background: transparent; }
+        .horizontal-scroll::-webkit-scrollbar-thumb { background: rgba(0,0,0,0); border-radius: 2px; }
+        .horizontal-scroll:hover::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); }
+    </style>
+</head>
+<body class="max-w-md mx-auto h-screen flex flex-col antialiased">
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto pb-20">
+        <!-- Screens are dynamically populated here -->
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/80 backdrop-blur-sm border-t border-gray-200 flex justify-around text-gray-500">
+        <!-- Nav items here -->
+    </nav>
+
+    <!-- Modals and Overlays -->
+    <div id="overlays"></div>
+
+<script>
+    // --- MOCK DATA (EXPANDED) ---
+    const user = { name: "노젬", level: 15, title: "인디 마스터", playedGames: [2] };
+    const games = [
+        { id: 1, title: "Evergreen Echoes", dev: "Forest Whisper", price: "₩15,000", tags: ["힐링", "어드벤처"], image: "https://placehold.co/600x400/A091FF/FFFFFF?text=Evergreen+Echoes" },
+        { id: 2, title: "Pixel Raiders", dev: "8bit Legion", price: "₩22,000", tags: ["로그라이크", "도트그래픽"], image: "https://placehold.co/600x400/FF7043/FFFFFF?text=Pixel+Raiders" },
+        { id: 3, title: "Cat Cafe Story", dev: "Cozy Corner", price: "₩12,000", tags: ["힐링", "고양이"], image: "https://placehold.co/600x400/4DD0E1/FFFFFF?text=Cat+Cafe+Story" },
+        { id: 4, title: "Cosmic Strategy", dev: "Galaxy Brain", price: "₩33,000", tags: ["전략", "우주"], image: "https://placehold.co/600x400/5C6BC0/FFFFFF?text=Cosmic+Strategy" },
+        { id: 5, title: "Ghost Detective", dev: "Phantom Crew", price: "₩18,000", tags: ["어드벤처", "추리"], image: "https://placehold.co/600x400/90A4AE/FFFFFF?text=Ghost+Detective" },
+        { id: 6, title: "Rhythm Runner", dev: "Beat Masters", price: "₩25,000", tags: ["리듬게임", "액션"], image: "https://placehold.co/600x400/EC407A/FFFFFF?text=Rhythm+Runner" },
+        { id: 7, title: "Farmtopia", dev: "Green Thumb", price: "₩10,000", tags: ["힐링", "경영"], image: "https://placehold.co/600x400/81C784/FFFFFF?text=Farmtopia" },
+        { id: 8, title: "Void Crawler", dev: "Abyss Games", price: "₩28,000", tags: ["로그라이크", "공포"], image: "https://placehold.co/600x400/212121/BDBDBD?text=Void+Crawler" },
+    ];
+    const allTags = [...new Set(games.flatMap(g => g.tags))];
+
+    // --- STATE & ROUTER ---
+    let state = {
+        currentScreen: 'home',
+        selectedTags: new Set(),
+        searchQuery: '',
+    };
+
+    const router = {
+        home: renderHomeScreen,
+        discover: renderDiscoverScreen,
+        // other screens can be added here
+    };
+
+    function navigate(screen, params = {}) {
+        const main = document.querySelector('main');
+        const screenRenderer = router[screen];
+        if (screenRenderer) {
+            main.innerHTML = screenRenderer(params);
+            state.currentScreen = screen;
+            updateNav();
+        }
+    }
+
+    function updateNav() {
+        document.querySelectorAll('.bottom-nav-item').forEach(item => {
+            item.classList.toggle('active', item.dataset.screen === state.currentScreen);
+        });
+    }
+
+    // --- TEMPLATES / COMPONENTS ---
+    const templates = {
+        bottomNav: `
+            <button data-screen="home" class="bottom-nav-item clickable flex-1 flex flex-col items-center justify-center p-2 text-sm focus:outline-none">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+                <span>홈</span>
+            </button>
+            <button data-screen="discover" class="bottom-nav-item clickable flex-1 flex flex-col items-center justify-center p-2 text-sm focus:outline-none">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/><path d="M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Z"/></svg>
+                <span>탐색</span>
+            </button>
+            <button data-screen="community" class="bottom-nav-item clickable flex-1 flex flex-col items-center justify-center p-2 text-sm focus:outline-none">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                <span>커뮤니티</span>
+            </button>
+            <button data-screen="myinfo" class="bottom-nav-item clickable flex-1 flex flex-col items-center justify-center p-2 text-sm focus:outline-none">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                <span>내 정보</span>
+            </button>
+        `,
+        gameCard: (game, isSmall = false) => `
+            <div class="flex-shrink-0 ${isSmall ? 'w-32' : 'w-56'} scroll-snap-start cursor-pointer group clickable">
+                <div class="rounded-xl shadow-md overflow-hidden bg-white transform transition-transform duration-200 group-hover:scale-105">
+                    <img src="${game.image}" alt="${game.title}" class="w-full h-24 object-cover">
+                    <div class="p-2">
+                        <h4 class="font-bold text-sm truncate">${game.title}</h4>
+                        <p class="text-xs text-gray-500 truncate">${game.dev}</p>
+                    </div>
+                </div>
+            </div>
+        `,
+        gridGameCard: (game) => `
+             <div class="rounded-xl shadow-md overflow-hidden bg-white cursor-pointer group clickable">
+                <div class="overflow-hidden rounded-t-xl">
+                    <img src="${game.image}" alt="${game.title}" class="w-full h-24 object-cover transition-transform duration-300 group-hover:scale-110">
+                </div>
+                <div class="p-3">
+                    <h4 class="font-bold truncate">${game.title}</h4>
+                    <p class="text-sm text-gray-500">${game.price}</p>
+                </div>
+            </div>
+        `,
+    };
+
+    // --- RENDER SCREENS ---
+    function renderHomeScreen() {
+        const lastPlayedGame = games.find(g => g.id === user.playedGames[0]);
+        const recommendationReason = `${lastPlayedGame.title}를 재미있게 하셨네요!`;
+        const recommendedGames = games.filter(g => g.tags.some(tag => lastPlayedGame.tags.includes(tag)) && g.id !== lastPlayedGame.id);
+
+        return `
+        <div class="app-screen active p-4 space-y-8">
+            <header class="flex justify-between items-center">
+                <h1 class="text-3xl font-black text-primary">STOVE Indie</h1>
+                <div class="flex items-center space-x-4">
+                    <button onclick="navigate('discover')" class="clickable">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    </button>
+                     <button class="clickable relative">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                        <span class="absolute top-0 right-0 block h-2 w-2 rounded-full bg-accent"></span>
+                     </button>
+                </div>
+            </header>
+            <section>
+                <h2 class="text-xl font-bold mb-2">이주의 추천 게임</h2>
+                <div class="rounded-xl shadow-lg overflow-hidden cursor-pointer group clickable">
+                    <div class="overflow-hidden rounded-t-xl"><img src="${games[0].image}" alt="${games[0].title}" class="w-full h-40 object-cover transition-transform duration-300 group-hover:scale-110"></div>
+                    <div class="p-4 bg-white"><h3 class="font-bold text-lg">${games[0].title}</h3><p class="text-sm text-gray-600">사계절이 멈춘 숲의 비밀을 밝혀보세요.</p></div>
+                </div>
+            </section>
+            <section><h2 class="text-xl font-bold mb-1">${recommendationReason}</h2><p class="text-sm text-gray-600 mb-2">이런 게임은 어떠세요?</p><div class="flex overflow-x-auto space-x-4 pb-2 horizontal-scroll">${recommendedGames.map(game => templates.gameCard(game)).join('')}</div></section>
+            <section><h2 class="text-xl font-bold mb-2">새로 나온 게임</h2><div class="flex overflow-x-auto space-x-4 pb-2 horizontal-scroll">${games.slice().reverse().map(game => templates.gameCard(game, true)).join('')}</div></section>
+        </div>`;
+    }
+
+    function renderDiscoverScreen() {
+        const tagsHTML = allTags.map(tag => `<button onclick="handleTagClick('${tag}', this)" data-tag="${tag}" class="tag-button clickable px-4 py-2 bg-gray-100 text-gray-700 rounded-full font-semibold">${tag}</button>`).join('');
+
+        return `
+        <div class="app-screen active p-4 space-y-6">
+            <h2 class="text-3xl font-black">탐색</h2>
+            <div>
+                <div class="relative">
+                    <input type="text" id="search-input" oninput="handleSearch(this.value)" placeholder="게임 타이틀을 입력하세요..." class="w-full p-3 pl-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                    <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                </div>
+            </div>
+            <div>
+                <h3 class="font-bold mb-2 text-lg">태그로 찾아보기</h3>
+                <div id="tag-container" class="flex flex-wrap gap-2">${tagsHTML}</div>
+            </div>
+            <div id="discover-game-grid" class="grid grid-cols-2 gap-4 transition-opacity duration-300">
+                ${renderDiscoverGrid()}
+            </div>
+        </div>
+        `;
+    }
+
+    function renderDiscoverGrid() {
+        const gridContainer = document.getElementById('discover-game-grid');
+        let filteredGames = games;
+
+        if (state.searchQuery) {
+            filteredGames = filteredGames.filter(game =>
+                game.title.toLowerCase().includes(state.searchQuery)
+            );
+        }
+
+        if (state.selectedTags.size > 0) {
+            filteredGames = filteredGames.filter(game =>
+                [...state.selectedTags].every(tag => game.tags.includes(tag))
+            );
+        }
+
+        if (gridContainer) { // If called for updates
+             gridContainer.style.opacity = 0;
+             setTimeout(() => {
+                gridContainer.innerHTML = filteredGames.length ? filteredGames.map(game => templates.gridGameCard(game)).join('') : `<p class="col-span-2 text-center text-gray-500 mt-8">선택한 태그와 일치하는 게임이 없어요.</p>`;
+                gridContainer.style.opacity = 1;
+            }, 200);
+            return;
+        }
+
+        // For initial render
+        return filteredGames.length ? filteredGames.map(game => templates.gridGameCard(game)).join('') : `<p class="col-span-2 text-center text-gray-500 mt-8">게임을 불러오는 중입니다...</p>`;
+    }
+
+
+    // --- EVENT HANDLERS & HELPERS ---
+    function handleSearch(query) {
+        state.searchQuery = query.toLowerCase();
+        renderDiscoverGrid();
+    }
+
+    function handleTagClick(tag, element) {
+        element.classList.toggle('active');
+        if (state.selectedTags.has(tag)) {
+            state.selectedTags.delete(tag);
+        } else {
+            state.selectedTags.add(tag);
+        }
+        renderDiscoverGrid();
+    }
+
+
+    // --- INITIALIZATION ---
+    function init() {
+        document.querySelector('nav').innerHTML = templates.bottomNav;
+        document.querySelector('nav').addEventListener('click', e => {
+            const button = e.target.closest('button');
+            if (button && button.dataset.screen) {
+                navigate(button.dataset.screen);
+            }
+        });
+
+        // This is a simplified init, a real app would have more robust routing
+        const initialScreen = router['home'];
+        if(initialScreen) {
+            document.querySelector('main').innerHTML = initialScreen();
+            updateNav();
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
